@@ -1,4 +1,4 @@
-const CACHE = 'dh-shell-v14';
+const CACHE = 'dh-shell-v15';
 const SHELL = ['/ui/', '/ui/index.html', '/ui/css/style.css', '/ui/js/db.js', '/ui/js/api.js', '/ui/js/ui.js', '/ui/js/app.js', '/ui/manifest.webmanifest'];
 self.addEventListener('install', e => { e.waitUntil(caches.open(CACHE).then(c => c.addAll(SHELL)).catch(()=>{})); self.skipWaiting(); });
 self.addEventListener('activate', e => { e.waitUntil(caches.keys().then(keys => Promise.all(keys.filter(k=>k!==CACHE).map(k=>caches.delete(k))))); self.clients.claim(); });

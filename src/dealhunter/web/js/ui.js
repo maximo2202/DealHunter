@@ -119,9 +119,19 @@ function drawStores() {
 async function renderStores() {
   if (!state.stores || !state.stores.length) {
     try { state.stores = await API.listStores(); } catch (e) { state.stores = state.stores || []; }
+    drawStores();
+    return;
   }
   drawStores();
-  API.listStores().then(d => { state.stores = d; drawStores(); }).catch(() => {});
+  if (!state._storesRefreshing) {
+    state._storesRefreshing = true;
+    API.listStores().then(d => {
+      if (JSON.stringify(d) !== JSON.stringify(state.stores)) {
+        state.stores = d;
+        drawStores();
+      }
+    }).catch(() => {}).finally(() => { state._storesRefreshing = false; });
+  }
 }
 
 let editingStoreId = null;
@@ -420,18 +430,39 @@ async function deleteOneMatch(id) {
 async function renderSearches() {
   if (!state.searches || !state.searches.length) {
     try { state.searches = await API.listSearches(); } catch (e) { state.searches = state.searches || []; }
+    drawSearches();
+    return;
   }
   drawSearches();
-  API.listSearches().then(d => { state.searches = d; drawSearches(); }).catch(() => {});
+  if (!state._searchesRefreshing) {
+    state._searchesRefreshing = true;
+    API.listSearches().then(d => {
+      if (JSON.stringify(d) !== JSON.stringify(state.searches)) {
+        state.searches = d;
+        drawSearches();
+      }
+    }).catch(() => {}).finally(() => { state._searchesRefreshing = false; });
+  }
 }
 
 async function renderMatches() {
   const cfg = state.selectedConfig || '';
   if (!state.matches || !state.matches.length || state._matchCfg !== cfg) {
     try { state.matches = await API.listMatches(cfg || null); state._matchCfg = cfg; } catch (e) { state.matches = state.matches || []; }
+    drawMatches(cfg);
+    return;
   }
   drawMatches(cfg);
-  API.listMatches(cfg || null).then(d => { state.matches = d; state._matchCfg = cfg; drawMatches(cfg); }).catch(() => {});
+  if (!state._matchesRefreshing) {
+    state._matchesRefreshing = true;
+    API.listMatches(cfg || null).then(d => {
+      if (JSON.stringify(d) !== JSON.stringify(state.matches)) {
+        state.matches = d;
+        state._matchCfg = cfg;
+        drawMatches(cfg);
+      }
+    }).catch(() => {}).finally(() => { state._matchesRefreshing = false; });
+  }
 }
 
 // ---------- Stats ----------
