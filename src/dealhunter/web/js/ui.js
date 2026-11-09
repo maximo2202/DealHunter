@@ -70,9 +70,8 @@ async function quickRun() {
 }
 
 // ---------- Stores ----------
-async function renderStores() {
-  state.stores = await API.listStores();
-  const rows = state.stores.map(s => `
+function drawStores() {
+  const rows = (state.stores || []).map(s => `
     <tr>
       <td>${esc(s.name)}</td>
       <td>${esc(s.type)}</td>
@@ -115,6 +114,14 @@ async function renderStores() {
       <tbody>${rows || '<tr><td colspan="5" class="empty">Sin tiendas</td></tr>'}</tbody>
     </table>
   `;
+}
+
+async function renderStores() {
+  if (!state.stores || !state.stores.length) {
+    try { state.stores = await API.listStores(); } catch (e) { state.stores = state.stores || []; }
+  }
+  drawStores();
+  API.listStores().then(d => { state.stores = d; drawStores(); }).catch(() => {});
 }
 
 let editingStoreId = null;
@@ -174,9 +181,8 @@ async function testStore(id) {
 }
 
 // ---------- Searches ----------
-async function renderSearches() {
-  state.searches = await API.listSearches();
-  const rows = state.searches.map(s => `
+function drawSearches() {
+  const rows = (state.searches || []).map(s => `
     <tr>
       <td>${esc(s.name||s.id)}</td>
       <td>${esc(s.query)}</td>
@@ -359,11 +365,10 @@ async function runSearch(id) {
 }
 
 // ---------- Matches ----------
-async function renderMatches() {
-  const cfg = state.selectedConfig || '';
-  state.matches = await API.listMatches(cfg || null);
+function drawMatches(cfg) {
+  cfg = cfg || state.selectedConfig || '';
   const filterOpts = state.searches.map(s => `<option value="${esc(s.id||s.rule_id)}" ${cfg===(s.id||s.rule_id)?'selected':''}>${esc(s.name||s.id)}</option>`).join('');
-  const cards = state.matches.map(m => {
+  const cards = (state.matches || []).map(m => {
     const cfgName = (state.searches.find(s => (s.id||s.rule_id) === m.search_config_id) || {}).name || m.search_config_id || '';
     const img = m.image_url ? `<img src="${esc(m.image_url)}" alt="">` : `<div class="bg-light d-flex align-items-center justify-content-center" style="height:180px">Sin foto</div>`;
     return `
@@ -410,6 +415,23 @@ async function deleteOneMatch(id) {
   } catch (e) {
     toast('Error: ' + e.message, 'danger');
   }
+}
+
+async function renderSearches() {
+  if (!state.searches || !state.searches.length) {
+    try { state.searches = await API.listSearches(); } catch (e) { state.searches = state.searches || []; }
+  }
+  drawSearches();
+  API.listSearches().then(d => { state.searches = d; drawSearches(); }).catch(() => {});
+}
+
+async function renderMatches() {
+  const cfg = state.selectedConfig || '';
+  if (!state.matches || !state.matches.length || state._matchCfg !== cfg) {
+    try { state.matches = await API.listMatches(cfg || null); state._matchCfg = cfg; } catch (e) { state.matches = state.matches || []; }
+  }
+  drawMatches(cfg);
+  API.listMatches(cfg || null).then(d => { state.matches = d; state._matchCfg = cfg; drawMatches(cfg); }).catch(() => {});
 }
 
 // ---------- Stats ----------
