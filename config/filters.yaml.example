@@ -1,0 +1,44 @@
+filters:
+  - id: "nike-botines-120k"
+    query: "nike botines"
+    synonyms:
+      - "botin"
+      - "futbol"
+    exclude:
+      - "niño"
+      - "infantil"
+      - "replica"
+    max_price: 12000000
+    min_discount_pct: 10
+    sites:
+      - "tiendanube:foreverbstrd"
+      - "tiendanube:pennyskt"
+      - "tiendanube:ticaclub"
+      - "tiendanube:deserveurban"
+    schedule: "0 */2 * * *"
+    active: true
+
+  - id: "camisa-lino-50k"
+    query: "camisa lino"
+    max_price: 5000000
+    sites:
+      - "tiendanube:foreverbstrd"
+      - "tiendanube:pennyskt"
+    schedule: "0 9 * * *"
+    active: true
+
+  - id: "zapatillas-running-80k"
+    query: "zapatillas running"
+    synonyms:
+      - "running"
+      - "deportivas"
+    exclude:
+      - "niño"
+      - "infantil"
+    max_price: 8000000
+    min_discount_pct: 15
+    sites:
+      - "tiendanube:foreverbstrd"
+      - "tiendanube:ticaclub"
+    schedule: "0 */3 * * *"
+    active: true

@@ -1,0 +1,12 @@
+{
+  "name": "DealHunter Pro",
+  "short_name": "DealHunter",
+  "start_url": "/ui/",
+  "scope": "/ui/",
+  "display": "standalone",
+  "background_color": "#1a1a2e",
+  "theme_color": "#1a1a2e",
+  "icons": [
+    { "src": "/ui/icon.svg", "sizes": "any", "type": "image/svg+xml" }
+  ]
+}

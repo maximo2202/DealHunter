@@ -1,0 +1,18 @@
+[Unit]
+Description=DealHunter API
+After=network.target tailscaled.service
+Wants=tailscaled.service
+
+[Service]
+Type=exec
+User=dealhunter
+WorkingDirectory=/opt/dealhunter
+EnvironmentFile=/opt/dealhunter/.env
+ExecStart=/opt/dealhunter/.venv/bin/uvicorn dealhunter.api.main:app --host 0.0.0.0 --port 8080
+Restart=always
+RestartSec=5
+StandardOutput=journal
+StandardError=journal
+
+[Install]
+WantedBy=multi-user.target
