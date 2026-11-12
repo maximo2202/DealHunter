@@ -1,0 +1,21 @@
+{
+  "stores": [
+    {"id":"legion-menace","name":"Legion Menace","type":"tiendanube","domain":"legionmenace.com","base_url":"https://legionmenace.com","active":true,"rate_limit":2.0,"config":{}},
+    {"id":"fresh-store","name":"Fresh Store","type":"tiendanube","domain":"freshstore.com.ar","base_url":"https://freshstore.com.ar","active":true,"rate_limit":2.0,"config":{}},
+    {"id":"porto-bsas","name":"Porto BSAS","type":"tiendanube","domain":"www.porto-bsas.com.ar","base_url":"https://www.porto-bsas.com.ar","active":true,"rate_limit":2.0,"config":{}},
+    {"id":"snowberry","name":"Snowberry","type":"tiendanube","domain":"snowberryarg2.mitiendanube.com","base_url":"https://snowberryarg2.mitiendanube.com","active":true,"rate_limit":2.0,"config":{}},
+    {"id":"penny-skt","name":"Penny SKT","type":"tiendanube","domain":"www.pennyskt.com.ar","base_url":"https://www.pennyskt.com.ar","active":true,"rate_limit":2.0,"config":{}},
+    {"id":"tica-club","name":"Tica Club","type":"tiendanube","domain":"ticaclub.com.ar","base_url":"https://ticaclub.com.ar","active":true,"rate_limit":2.0,"config":{}},
+    {"id":"kley-wear","name":"Kley Wear","type":"tiendanube","domain":"kleywear.com","base_url":"https://kleywear.com","active":true,"rate_limit":2.0,"config":{}},
+    {"id":"franco-moda-urbana","name":"Franco Moda Urbana","type":"tiendanube","domain":"francomodaurbana.mitiendanube.com","base_url":"https://francomodaurbana.mitiendanube.com","active":true,"rate_limit":2.0,"config":{}},
+    {"id":"forever-bstrd","name":"Forever Bstrd","type":"tiendanube","domain":"foreverbstrd.com","base_url":"https://foreverbstrd.com","active":true,"rate_limit":2.0,"config":{}},
+    {"id":"ward","name":"Ward","type":"tiendanube","domain":"www.wardoficial.com","base_url":"https://www.wardoficial.com","active":true,"rate_limit":2.0,"config":{}},
+    {"id":"play-on","name":"Play-On","type":"tiendanube","domain":"www.play-on.com.ar","base_url":"https://www.play-on.com.ar","active":true,"rate_limit":2.0,"config":{}},
+    {"id":"k-bone","name":"K-Bone","type":"tiendanube","domain":"kbone4.mitiendanube.com","base_url":"https://kbone4.mitiendanube.com","active":true,"rate_limit":2.0,"config":{}},
+    {"id":"equus","name":"Equus","type":"generic_jsonld","domain":"www.equus.com.ar","base_url":"https://www.equus.com.ar","active":true,"rate_limit":2.0,"config":{}},
+    {"id":"cenidor","name":"Cenidor","type":"tiendanube","domain":"cenidor.com.ar","base_url":"https://cenidor.com.ar","active":true,"rate_limit":2.0,"config":{}},
+    {"id":"lennon-indumentaria","name":"Lennon Indumentaria","type":"tiendanube","domain":"lennonindumentaria.com.ar","base_url":"https://lennonindumentaria.com.ar","active":true,"rate_limit":2.0,"config":{}},
+    {"id":"dallas-shop","name":"Dallas Shop","type":"tiendanube","domain":"dallasshop.store","base_url":"https://dallasshop.store","active":true,"rate_limit":2.0,"config":{}},
+    {"id":"praga-bs-as","name":"Praga Bs As","type":"tiendanube","domain":"pragaba.com.ar","base_url":"https://pragaba.com.ar","active":true,"rate_limit":2.0,"config":{}}
+  ]
+}

@@ -51,6 +51,29 @@ async def lifespan(app: FastAPI):
         scheduler = BackgroundScheduler(executors={"default": ThreadPoolExecutor(int(os.getenv("MAX_CONCURRENT_SCRAPERS", "2")))}, timezone="UTC")
         scheduler.start()
         _sync_scheduler()
+    # Seed stores from stores_seed.json (only those not already present)
+    try:
+        import json as _json
+        seed_path = os.path.join(os.path.dirname(os.path.dirname(__file__)), "stores_seed.json")
+        if os.path.exists(seed_path):
+            with open(seed_path) as _f:
+                _seed = _json.load(_f)
+            existing_ids = {s.store_id for s in storage.get_stores()}
+            from ..core.models import Store
+            added = 0
+            for _s in _seed.get("stores", []):
+                if _s.get("id") in existing_ids:
+                    continue
+                try:
+                    storage.upsert_store(Store(**_s))
+                    existing_ids.add(_s.get("id"))
+                    added += 1
+                except Exception as _e:
+                    logger.warning(f"Seed store failed {_s.get('id')}: {_e}")
+            if added:
+                logger.info(f"Seeded {added} stores from stores_seed.json")
+    except Exception as _e:
+        logger.warning(f"Store seeding failed: {_e}")
     if os.getenv("DATABASE_URL") and not os.getenv("DEALHUNTER_API_KEY"):
         logger.warning("DEALHUNTER_API_KEY is empty; API is unprotected in production")
     logger.info("DealHunter API started")
