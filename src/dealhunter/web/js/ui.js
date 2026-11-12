@@ -37,6 +37,7 @@ async function refreshOnline() {
 }
 
 function esc(s){ return (s==null?'':String(s)).replace(/[&<>"']/g, c=>({'&':'&amp;','<':'&lt;','>':'&gt;','"':'&quot;',"'":'&#39;'}[c])); }
+function sig(arr){ if (!Array.isArray(arr)) return ''; return arr.length + ':' + (arr[0]?.id ?? arr[0]?.store_id ?? '') + ':' + (arr[arr.length-1]?.id ?? arr[arr.length-1]?.store_id ?? ''); }
 
 function money(cents){ return '$' + (cents/100).toFixed(2); }
 
@@ -126,7 +127,7 @@ async function renderStores() {
   if (!state._storesRefreshing) {
     state._storesRefreshing = true;
     API.listStores().then(d => {
-      if (JSON.stringify(d) !== JSON.stringify(state.stores)) {
+      if (sig(d) !== sig(state.stores)) {
         state.stores = d;
         drawStores();
       }
@@ -380,7 +381,7 @@ function drawMatches(cfg) {
   const filterOpts = state.searches.map(s => `<option value="${esc(s.id||s.rule_id)}" ${cfg===(s.id||s.rule_id)?'selected':''}>${esc(s.name||s.id)}</option>`).join('');
   const cards = (state.matches || []).map(m => {
     const cfgName = (state.searches.find(s => (s.id||s.rule_id) === m.search_config_id) || {}).name || m.search_config_id || '';
-    const img = m.image_url ? `<img src="${esc(m.image_url)}" alt="">` : `<div class="bg-light d-flex align-items-center justify-content-center" style="height:180px">Sin foto</div>`;
+    const img = m.image_url ? `<img src="${esc(m.image_url)}" alt="" loading="lazy" decoding="async">` : `<div class="bg-light d-flex align-items-center justify-content-center" style="height:180px">Sin foto</div>`;
     return `
     <div class="col-md-6 col-lg-4 mb-3">
       <div class="card h-100 position-relative">
@@ -437,7 +438,7 @@ async function renderSearches() {
   if (!state._searchesRefreshing) {
     state._searchesRefreshing = true;
     API.listSearches().then(d => {
-      if (JSON.stringify(d) !== JSON.stringify(state.searches)) {
+      if (sig(d) !== sig(state.searches)) {
         state.searches = d;
         drawSearches();
       }
@@ -456,7 +457,7 @@ async function renderMatches() {
   if (!state._matchesRefreshing) {
     state._matchesRefreshing = true;
     API.listMatches(cfg || null).then(d => {
-      if (JSON.stringify(d) !== JSON.stringify(state.matches)) {
+      if (sig(d) !== sig(state.matches)) {
         state.matches = d;
         state._matchCfg = cfg;
         drawMatches(cfg);

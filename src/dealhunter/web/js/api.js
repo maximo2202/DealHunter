@@ -6,7 +6,14 @@ function setApiKey(k) { apiKey = k || ''; localStorage.setItem(API_KEY_STORAGE, 
 async function apiFetch(path, opts = {}) {
   const headers = { 'Content-Type': 'application/json', ...(opts.headers || {}) };
   if (apiKey) headers['X-API-Key'] = apiKey;
-  const res = await fetch(path, { ...opts, headers });
+  const ctrl = new AbortController();
+  const timer = setTimeout(() => ctrl.abort(), opts.timeout || 15000);
+  let res;
+  try {
+    res = await fetch(path, { ...opts, headers, signal: ctrl.signal });
+  } finally {
+    clearTimeout(timer);
+  }
   if (!res.ok) {
     const txt = await res.text().catch(() => '');
     throw new Error(txt || res.statusText);
@@ -148,7 +155,7 @@ async function deleteMatch(id) {
 }
 
 async function listMatches(configId) {
-  const q = configId ? `?config_id=${encodeURIComponent(configId)}&limit=200` : '?limit=200';
+  const q = configId ? `?config_id=${encodeURIComponent(configId)}&limit=50` : '?limit=50';
   try {
     const data = await apiFetch('/matches' + q);
     // cache
