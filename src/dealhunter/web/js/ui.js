@@ -410,7 +410,14 @@ function startRunPolling() {
       const latest = arr.length ? arr[0]?.triggered_at : null;
       if (latest && latest !== baselineLatest) {
         clearInterval(_runPollTimer); _runPollTimer = null;
-        try { state.matches = await API.listMatches(state.selectedConfig || null); state._matchCfg = state.selectedConfig || ''; } catch(e){}
+        const cfg = state.selectedConfig || '';
+        try {
+          const d = await API.listMatches(cfg || null);
+          if (state.selectedConfig === cfg) {
+            state.matches = d;
+            state._matchCfg = cfg;
+          }
+        } catch(e){}
         if (state.tab === 'matches') renderMatches();
         if (state.tab === 'dashboard') renderDashboard();
         toast('Run terminado, resultados actualizados', 'success');
@@ -460,6 +467,7 @@ function drawMatches(cfg) {
     </div>
     </div>
     <div class="row">${cards || '<div class="empty col-12">Sin resultados</div>'}</div>
+    ${cards ? `<div class="text-center mt-2"><button class="btn btn-sm btn-outline-secondary" onclick="loadMoreMatches()">Cargar más</button></div>` : ''}
   `;
 }
 
@@ -471,6 +479,20 @@ async function deleteOneMatch(id) {
   } catch (e) {
     toast('Error: ' + e.message, 'danger');
   }
+}
+
+async function loadMoreMatches() {
+  const cfg = state.selectedConfig || '';
+  const newLimit = (state.matches || []).length + (cfg ? 50 : 100);
+  try {
+    const d = await API.listMatches(cfg || null, newLimit);
+    // merge by id
+    const byId = new Map((state.matches || []).map(m => [m.id, m]));
+    for (const m of d) byId.set(m.id, m);
+    state.matches = Array.from(byId.values());
+    state._matchCfg = cfg;
+    drawMatches(cfg);
+  } catch (e) { toast('Error: ' + e.message, 'danger'); }
 }
 
 async function renderSearches() {
@@ -493,8 +515,9 @@ async function renderSearches() {
 
 async function renderMatches() {
   const cfg = state.selectedConfig || '';
-  if (!state.matches || !state.matches.length || state._matchCfg !== cfg) {
-    try { state.matches = await API.listMatches(cfg || null); state._matchCfg = cfg; } catch (e) { state.matches = state.matches || []; }
+  // Always fetch when filter changes; otherwise reuse cached + background refresh
+  if (state._matchCfg !== cfg) {
+    try { state.matches = await API.listMatches(cfg || null); state._matchCfg = cfg; state._matchLimit = null; } catch (e) { state.matches = state.matches || []; }
     drawMatches(cfg);
     return;
   }
@@ -504,7 +527,6 @@ async function renderMatches() {
     API.listMatches(cfg || null).then(d => {
       if (sig(d) !== sig(state.matches)) {
         state.matches = d;
-        state._matchCfg = cfg;
         drawMatches(cfg);
       }
     }).catch(() => {}).finally(() => { state._matchesRefreshing = false; });
@@ -610,14 +632,19 @@ document.getElementById('btnSync').addEventListener('click', async () => {
 window.state = state;
 window.renderMatches = renderMatches;
 async function clearMatches() {
-  if (!confirm('¿Borrar todos los resultados?')) return;
+  const cfg = state.selectedConfig || '';
+  const msg = cfg ? '¿Borrar todos los resultados de esta búsqueda?' : '¿Borrar TODOS los resultados de TODAS las búsquedas?';
+  if (!confirm(msg)) return;
   try {
-    await API.deleteMatches(state.selectedConfig || null);
+    await API.deleteMatches(cfg || null);
+    state.matches = [];
+    state._matchCfg = cfg;
     toast('Resultados borrados', 'success');
     await renderMatches();
   } catch (e) { toast('Error: ' + e.message, 'danger'); }
 }
 window.clearMatches = clearMatches;
+window.loadMoreMatches = loadMoreMatches;
 window.showTab = showTab;
 window.renderStores = renderStores;
 window.renderSearches = renderSearches;

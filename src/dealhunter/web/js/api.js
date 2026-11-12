@@ -142,7 +142,17 @@ async function runNow(configIds) {
 
 async function deleteMatches(configId) {
   const q = configId ? `?config_id=${encodeURIComponent(configId)}` : '';
-  return apiFetch('/matches' + q, { method: 'DELETE' });
+  const r = await apiFetch('/matches' + q, { method: 'DELETE' });
+  // update local cache
+  try {
+    if (configId) {
+      const all = await DB.getAll('matches');
+      for (const m of all) { if (m.search_config_id === configId) await DB.del('matches', m.id); }
+    } else {
+      await DB.clear('matches');
+    }
+  } catch(e){}
+  return r;
 }
 
 async function deleteMatch(id) {
@@ -154,12 +164,12 @@ async function deleteMatch(id) {
   }
 }
 
-async function listMatches(configId) {
-  const q = configId ? `?config_id=${encodeURIComponent(configId)}&limit=50` : '?limit=50';
+async function listMatches(configId, limit = null) {
+  const lim = limit || (configId ? 50 : 200);
+  const q = configId ? `?config_id=${encodeURIComponent(configId)}&limit=${lim}` : `?limit=${lim}`;
   try {
     const data = await apiFetch('/matches' + q);
-    // cache
-    await DB.clear('matches');
+    // Accumulate in cache (upsert) so other configs' results survive
     for (const m of data) await DB.put('matches', { ...m, id: m.id });
     return data;
   } catch (e) {
