@@ -8,6 +8,9 @@ from ...core.models import RunTrigger
 
 router = APIRouter(prefix="/runs", tags=["runs"], dependencies=[Depends(require_api_key)])
 
+# In-memory lock to prevent overlapping runs per config
+_running_configs: set[str] = set()
+
 def _to_dict(orm):
     return {
         "id": orm.id,
@@ -42,7 +45,14 @@ def run_once(payload: RunNowRequest):
             configs.append(st.orm_to_search_config(orm))
     results = []
     for c in configs:
-        run = run_search_config(c, trigger_type=payload.trigger_type)
-        results.append({"config_id": c.id, "matches_found": run.matches_found, "stores_scraped": run.stores_scraped, "duration_seconds": run.duration_seconds})
+        if c.id in _running_configs:
+            results.append({"config_id": c.id, "skipped": True, "reason": "already running", "matches_found": 0, "stores_scraped": 0, "duration_seconds": 0.0})
+            continue
+        _running_configs.add(c.id)
+        try:
+            run = run_search_config(c, trigger_type=payload.trigger_type)
+            results.append({"config_id": c.id, "matches_found": run.matches_found, "stores_scraped": run.stores_scraped, "duration_seconds": run.duration_seconds})
+        finally:
+            _running_configs.discard(c.id)
     return {"runs": results}
 

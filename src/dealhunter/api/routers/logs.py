@@ -1,4 +1,5 @@
 from fastapi import APIRouter, Depends, Query
+from typing import Optional
 from ..auth import require_api_key
 from ..deps import LOG_PATH
 

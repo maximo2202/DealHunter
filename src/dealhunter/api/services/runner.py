@@ -95,6 +95,37 @@ def run_search_config(config: SearchConfig, store_ids: Optional[List[str]] = Non
         stores = [s for s in stores if s and s.active]
     else:
         stores = storage.get_stores(active_only=True)
+    # Dedup stores by normalized domain (strip www) to avoid scraping the same site twice
+    _seen_domains = set()
+    _deduped_stores = []
+    for _s in stores:
+        _nd = (_s.domain or "").lower()
+        if _nd.startswith("www."):
+            _nd = _nd[4:]
+        if _nd in _seen_domains:
+            continue
+        _seen_domains.add(_nd)
+        _deduped_stores.append(_s)
+    stores = _deduped_stores
+
+    # Canonical keys of matches already stored for this config (to avoid duplicates from URL variants)
+    def _canon_url(u):
+        from urllib.parse import urlparse
+        _p = urlparse(str(u))
+        _host = _p.netloc.lower()
+        if _host.startswith("www."):
+            _host = _host[4:]
+        _path = _p.path.rstrip("/")
+        if not _path:
+            _path = "/"
+        return f"{_p.scheme.lower()}://{_host}{_path}"
+
+    _seen_match_keys = set()
+    try:
+        for _m in storage.get_matches(config_id=config.id, limit=10000):
+            _seen_match_keys.add(_canon_url(_m.product_url))
+    except Exception:
+        pass
 
     for sorm in stores:
         store_obj = None
@@ -140,7 +171,8 @@ def run_search_config(config: SearchConfig, store_ids: Optional[List[str]] = Non
                     result.matched = False
                     continue
                 storage.upsert_product(product)
-                if storage.match_exists(config.id, str(product.url)):
+                _ckey = _canon_url(product.url)
+                if _ckey in _seen_match_keys:
                     continue
                 match_score = result.match_score
                 layers = result.matched_layers
@@ -148,6 +180,7 @@ def run_search_config(config: SearchConfig, store_ids: Optional[List[str]] = Non
                 if notifier:
                     mr = MatchResult(product=product, rule=config, matched=True, match_score=match_score, matched_layers=layers, search_config_id=config.id, store_id=store_obj.id)
                     notified = bool(notifier.send_match_alert(mr))
+                _seen_match_keys.add(_ckey)
                 storage.create_match(config.id, store_obj.id, product, match_score, layers, notified)
                 send_push(f"DealHunter: {product.title[:60]}", f"${product.price_cents/100:,.0f}", str(product.url))
                 matches_found += 1

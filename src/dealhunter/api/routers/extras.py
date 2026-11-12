@@ -1,5 +1,6 @@
 from fastapi import APIRouter, Depends
 from fastapi.responses import HTMLResponse, PlainTextResponse
+from typing import Optional
 import os
 from ..auth import require_api_key
 from ...core.storage import storage
@@ -31,6 +32,41 @@ def dashboard():
     <script>
     fetch('/stats', {headers:{'X-API-Key': localStorage.getItem('key')||''}}).then(r=>r.json()).then(d=>{document.getElementById('out').textContent=JSON.stringify(d,null,2)});
     </script></body></html>"""
+
+@router.post("/cleanup-duplicate-matches")
+def cleanup_duplicate_matches(config_id: Optional[str] = None):
+    from urllib.parse import urlparse
+    def _canon(u):
+        p = urlparse(str(u))
+        host = p.netloc.lower()
+        if host.startswith("www."):
+            host = host[4:]
+        path = p.path.rstrip("/")
+        if not path:
+            path = "/"
+        return f"{p.scheme.lower()}://{host}{path}"
+
+    from sqlalchemy import select, delete
+    from ...core.storage import MatchORM
+    removed = 0
+    with storage.session() as s:
+        stmt = select(MatchORM)
+        if config_id:
+            stmt = stmt.where(MatchORM.search_config_id == config_id)
+        rows = list(s.execute(stmt).scalars().all())
+        seen = set()
+        to_delete = []
+        for r in sorted(rows, key=lambda x: x.id):
+            key = (r.search_config_id, _canon(r.product_url))
+            if key in seen:
+                to_delete.append(r.id)
+            else:
+                seen.add(key)
+        if to_delete:
+            s.execute(delete(MatchORM).where(MatchORM.id.in_(to_delete)))
+            removed = len(to_delete)
+    return {"removed": removed}
+
 
 @router.post("/cleanup-test-data")
 def cleanup_test_data():
