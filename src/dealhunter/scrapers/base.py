@@ -188,17 +188,116 @@ class TiendaNubeScraper(BaseScraper):
                 try:
                     resp = self._get(url)
                     page_products = self.parse_json_ld_products(resp.text)
+                    is_nextjs = False
+                    if not page_products:
+                        page_products = self._extract_nextjs_products(resp.text)
+                        is_nextjs = bool(page_products)
                     if not page_products:
                         break
                     for p in page_products:
-                        extracted = self.extract_product_from_json_ld(p, self.config.base_url)
+                        if isinstance(p, dict) and 'offers' in p and 'name' in p:
+                            extracted = self.extract_product_from_json_ld(p, self.config.base_url)
+                        else:
+                            extracted = p
                         if extracted:
                             extracted['site_name'] = 'tiendanube'
                             extracted['site_subdomain'] = self.domain
                             products.append(extracted)
+                    if is_nextjs:
+                        break
                 except Exception:
                     break
         return products
+
+    def _extract_nextjs_products(self, html_content: str) -> list[dict]:
+        import json, re
+        out = []
+        for m in re.finditer(r'self\.__next_f\.push\(\[1,"(.*?viewItemList.*?)"]\)', html_content, re.S):
+            chunk = m.group(1)
+            try:
+                unescaped = chunk.encode('utf-8').decode('unicode_escape')
+            except Exception:
+                unescaped = chunk
+            i = unescaped.find('"products":[')
+            if i == -1:
+                continue
+            start = unescaped.find('[', i)
+            depth = 0
+            j = start
+            in_str = False
+            esc = False
+            arr_str = None
+            while j < len(unescaped):
+                c = unescaped[j]
+                if in_str:
+                    if esc:
+                        esc = False
+                    elif c == '\\':
+                        esc = True
+                    elif c == '"':
+                        in_str = False
+                else:
+                    if c == '"':
+                        in_str = True
+                    elif c == '[':
+                        depth += 1
+                    elif c == ']':
+                        depth -= 1
+                        if depth == 0:
+                            arr_str = unescaped[start:j+1]
+                            break
+                j += 1
+            if not arr_str:
+                continue
+            try:
+                arr = json.loads(arr_str)
+            except Exception:
+                continue
+            for prod in arr:
+                try:
+                    name = prod.get('name')
+                    if isinstance(name, dict):
+                        name = name.get('es') or name.get('pt') or next(iter(name.values()), '')
+                    variants = prod.get('variants') or []
+                    v = variants[0] if variants else {}
+                    price = v.get('price')
+                    compare = v.get('compare_at_price')
+                    price_cents = int(round(float(price) * 100)) if price is not None else 0
+                    original_price_cents = None
+                    if compare is not None:
+                        try:
+                            if float(compare) > float(price):
+                                original_price_cents = int(round(float(compare) * 100))
+                        except Exception:
+                            original_price_cents = None
+                    discount_pct = None
+                    if original_price_cents and price_cents and original_price_cents > price_cents:
+                        discount_pct = int(round((1 - price_cents / original_price_cents) * 100))
+                    availability = 'InStock' if prod.get('has_stock') else 'OutOfStock'
+                    images = prod.get('images') or []
+                    image_url = images[0].get('src') if images and isinstance(images[0], dict) else None
+                    url = prod.get('canonical_url') or prod.get('url')
+                    if not url:
+                        continue
+                    from urllib.parse import urljoin
+                    extracted = {
+                        'url': urljoin(self.config.base_url, url),
+                        'title': name or '',
+                        'price_cents': price_cents,
+                        'original_price_cents': original_price_cents,
+                        'discount_pct': discount_pct,
+                        'currency': 'ARS',
+                        'availability': availability,
+                        'image_url': image_url,
+                        'brand': prod.get('brand') or None,
+                        'description': (prod.get('description') or {}).get('es') if isinstance(prod.get('description'), dict) else prod.get('description'),
+                            'sku': v.get('sku'),
+                    }
+                    out.append(extracted)
+                except Exception:
+                    continue
+            break
+        return out
 
     def search(self, query: str, max_pages: int = 5) -> list[dict]:
         try:
