@@ -1,4 +1,5 @@
-from fastapi import APIRouter, Depends, HTTPException, Query
+import threading
+from fastapi import APIRouter, Depends, HTTPException, Query, BackgroundTasks
 from typing import Optional
 from ..auth import require_api_key
 from ...core.storage import storage
@@ -10,6 +11,7 @@ router = APIRouter(prefix="/runs", tags=["runs"], dependencies=[Depends(require_
 
 # In-memory lock to prevent overlapping runs per config
 _running_configs: set[str] = set()
+_running_lock = threading.Lock()
 
 def _to_dict(orm):
     return {
@@ -32,7 +34,7 @@ def list_runs(config_id: Optional[str] = None, limit: int = Query(50, le=500)):
     return [_to_dict(o) for o in orms]
 
 @router.post("/run-once")
-def run_once(payload: RunNowRequest):
+def run_once(payload: RunNowRequest, background_tasks: BackgroundTasks):
     from ...core.storage import storage as st
     configs = []
     if payload.config_ids:
@@ -43,16 +45,28 @@ def run_once(payload: RunNowRequest):
     else:
         for orm in st.get_search_configs(active_only=True):
             configs.append(st.orm_to_search_config(orm))
-    results = []
+
+    started = []
+    skipped = []
     for c in configs:
-        if c.id in _running_configs:
-            results.append({"config_id": c.id, "skipped": True, "reason": "already running", "matches_found": 0, "stores_scraped": 0, "duration_seconds": 0.0})
-            continue
-        _running_configs.add(c.id)
-        try:
-            run = run_search_config(c, trigger_type=payload.trigger_type)
-            results.append({"config_id": c.id, "matches_found": run.matches_found, "stores_scraped": run.stores_scraped, "duration_seconds": run.duration_seconds})
-        finally:
-            _running_configs.discard(c.id)
-    return {"runs": results}
+        with _running_lock:
+            if c.id in _running_configs:
+                skipped.append(c.id)
+                continue
+            _running_configs.add(c.id)
+
+        def _worker(cfg, trigger):
+            try:
+                run_search_config(cfg, trigger_type=trigger)
+            except Exception as e:
+                from loguru import logger
+                logger.error(f"Background run failed {cfg.id}: {e}")
+            finally:
+                with _running_lock:
+                    _running_configs.discard(cfg.id)
+
+        t = threading.Thread(target=_worker, args=(c, payload.trigger_type), daemon=True)
+        t.start()
+        started.append(c.id)
+    return {"started": started, "skipped": skipped}
 

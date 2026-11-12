@@ -42,11 +42,8 @@ function sig(arr){ if (!Array.isArray(arr)) return ''; return arr.length + ':' +
 function money(cents){ return '$' + (cents/100).toFixed(2); }
 
 // ---------- Dashboard ----------
-async function renderDashboard() {
-  const stats = await API.getStats();
-  state.stats = stats;
-  try { state.matches = await API.listMatches(); } catch(e){}
-  const s = stats || {};
+function drawDashboard() {
+  const s = state.stats || {};
   document.getElementById('content').innerHTML = `
     <div class="row g-3">
       <div class="col-md-3"><div class="card"><div class="card-body"><h6>Tiendas</h6><h2>${state.stores.length}</h2></div></div></div>
@@ -63,11 +60,24 @@ async function renderDashboard() {
     </div>
   `;
 }
+async function renderDashboard() {
+  // Instant from cache
+  if (!state.stats) { try { const c = await DB.getSetting('stats'); if (c) state.stats = c; } catch(e){} }
+  if (!state.matches.length) { try { const c = await DB.getAll('matches'); if (c && c.length) state.matches = c; } catch(e){} }
+  drawDashboard();
+  // Background refresh
+  API.getStats().then(s => { state.stats = s; DB.setSetting('stats', s).catch(()=>{}); drawDashboard(); }).catch(()=>{});
+  API.listMatches().then(d => { if (sig(d) !== sig(state.matches)) { state.matches = d; DB.clear('matches').then(()=>{ for(const m of d) DB.put('matches', {...m, id: m.id}); }).catch(()=>{}); drawDashboard(); } }).catch(()=>{});
+}
 
 async function quickRun() {
   if (!state.online) { toast('API offline: no se puede ejecutar', 'warning'); return; }
-  try { await API.runNow(null); toast('Run iniciado', 'success'); }
-  catch(e){ toast('Error: '+e.message, 'danger'); }
+  try {
+    const r = await API.runNow(null);
+    if (r.skipped && r.skipped.length && (!r.started || !r.started.length)) { toast('Ya hay un run en curso', 'warning'); return; }
+    toast('Run iniciado (todas)', 'success');
+    startRunPolling();
+  } catch(e){ toast('Error: '+e.message, 'danger'); }
 }
 
 // ---------- Stores ----------
@@ -166,11 +176,16 @@ async function saveStore() {
   };
   if (!payload.name || !payload.domain) { toast('Nombre y dominio requeridos', 'warning'); return; }
   try {
-    if (editingStoreId) await API.updateStore(editingStoreId, payload);
-    else await API.createStore(payload);
+    let r;
+    if (editingStoreId) r = await API.updateStore(editingStoreId, payload);
+    else r = await API.createStore(payload);
+    // update local state without refetch
+    const idx = state.stores.findIndex(x => (x.id||x.store_id) === (editingStoreId || (r && (r.id||r.store_id))));
+    const obj = { ...(r||payload), id: r ? (r.id||r.store_id) : (payload.id||editingStoreId) };
+    if (idx >= 0) state.stores[idx] = obj; else state.stores.push(obj);
     toast('Guardado', 'success');
     hideStoreForm();
-    await renderStores();
+    drawStores();
   } catch(e){ toast('Error: '+e.message, 'danger'); }
 }
 
@@ -345,11 +360,15 @@ async function saveSearch() {
   // no required fields; generate name if missing
   if (!payload.name) payload.name = payload.query || (payload.synonyms && payload.synonyms[0]) || 'busqueda';
   try {
-    if (editingSearchId) await API.updateSearch(editingSearchId, payload);
-    else await API.createSearch(payload);
+    let r;
+    if (editingSearchId) r = await API.updateSearch(editingSearchId, payload);
+    else r = await API.createSearch(payload);
+    const idx = state.searches.findIndex(x => (x.id||x.rule_id) === (editingSearchId || (r && (r.id||r.rule_id))));
+    const obj = { ...(r||payload), id: r ? (r.id||r.rule_id) : (payload.id||editingSearchId) };
+    if (idx >= 0) state.searches[idx] = obj; else state.searches.push(obj);
     toast('Guardado', 'success');
     hideSearchForm();
-    await renderSearches();
+    drawSearches();
   } catch(e){ toast('Error: '+e.message, 'danger'); }
 }
 
@@ -371,8 +390,34 @@ async function toggleSearch(id) {
 }
 async function runSearch(id) {
   if (!state.online) { toast('API offline', 'warning'); return; }
-  try { await API.runNow([id]); toast('Run iniciado', 'success'); }
-  catch(e){ toast('Error: '+e.message, 'danger'); }
+  try {
+    const r = await API.runNow([id]);
+    if (r.skipped && r.skipped.length && (!r.started || !r.started.length)) { toast('Ya hay un run en curso', 'warning'); return; }
+    toast('Run iniciado', 'success');
+    startRunPolling();
+  } catch(e){ toast('Error: '+e.message, 'danger'); }
+}
+
+let _runPollTimer = null;
+function startRunPolling() {
+  if (_runPollTimer) return;
+  const baselineLatest = (state.logs && state.logs.length) ? state.logs[0]?.triggered_at : null;
+  _runPollTimer = setInterval(async () => {
+    if (document.hidden) return;
+    try {
+      const runs = await API.listRuns();
+      const arr = Array.isArray(runs) ? runs : (runs.runs || []);
+      const latest = arr.length ? arr[0]?.triggered_at : null;
+      if (latest && latest !== baselineLatest) {
+        clearInterval(_runPollTimer); _runPollTimer = null;
+        try { state.matches = await API.listMatches(state.selectedConfig || null); state._matchCfg = state.selectedConfig || ''; } catch(e){}
+        if (state.tab === 'matches') renderMatches();
+        if (state.tab === 'dashboard') renderDashboard();
+        toast('Run terminado, resultados actualizados', 'success');
+      }
+    } catch(e){}
+  }, 5000);
+  setTimeout(() => { if (_runPollTimer) { clearInterval(_runPollTimer); _runPollTimer = null; } }, 600000);
 }
 
 // ---------- Matches ----------
@@ -467,30 +512,38 @@ async function renderMatches() {
 }
 
 // ---------- Stats ----------
-async function renderStats() {
-  const s = await API.getStats() || {};
+function drawStats() {
+  const s = state.stats || {};
   document.getElementById('content').innerHTML = `
     <h4>Stats</h4>
     <pre class="bg-white p-3 rounded border">${JSON.stringify(s, null, 2)}</pre>
   `;
 }
+async function renderStats() {
+  if (!state.stats) { try { const c = await DB.getSetting('stats'); if (c) state.stats = c; } catch(e){} }
+  drawStats();
+  API.getStats().then(s => { state.stats = s; DB.setSetting('stats', s).catch(()=>{}); drawStats(); }).catch(()=>{});
+}
 
 // ---------- Logs ----------
-async function renderLogs() {
-  const logs = await API.listRuns();
-  state.logs = Array.isArray(logs) ? logs : (logs.runs || []);
-  const rows = (state.logs||[]).map(l => `<tr><td>${esc(l.triggered_at||'')}</td><td>${esc(l.search_config_id||'')}</td><td>${l.matches_new||0}</td><td>${(l.duration_seconds||0).toFixed ? (l.duration_seconds||0).toFixed(2) : (l.duration_seconds||0)}</td></tr>`).join('');
+function drawLogs() {
+  const rows = (state.logs||[]).slice(0,20).map(l => `<tr><td>${esc(l.triggered_at||'')}</td><td>${esc(l.search_config_id||'')}</td><td>${l.matches_new||0}</td><td>${(l.duration_seconds||0).toFixed ? (l.duration_seconds||0).toFixed(2) : (l.duration_seconds||0)}</td></tr>`).join('');
   document.getElementById('content').innerHTML = `
     <h4>Logs / Runs</h4>
     <table class="table table-sm"><thead><tr><th>Fecha</th><th>Config</th><th>Nuevos</th><th>Duración</th></tr></thead>
     <tbody>${rows || '<tr><td colspan="4" class="empty">Sin runs</td></tr>'}</tbody></table>
   `;
 }
+async function renderLogs() {
+  drawLogs();
+  API.listRuns().then(logs => {
+    state.logs = Array.isArray(logs) ? logs : (logs.runs || []);
+    drawLogs();
+  }).catch(()=>{});
+}
 
 // ---------- Settings ----------
-async function renderSettings() {
-  const tpl = await API.getTemplate();
-  state.template = (tpl && tpl.template) || '';
+function drawSettings() {
   document.getElementById('content').innerHTML = `
     <h4>Settings</h4>
     <div class="mb-3">
@@ -504,6 +557,14 @@ async function renderSettings() {
       <button class="btn btn-sm btn-primary mt-2" onclick="saveTemplate()">Guardar template</button>
     </div>
   `;
+}
+async function renderSettings() {
+  drawSettings();
+  API.getTemplate().then(tpl => {
+    state.template = (tpl && tpl.template) || '';
+    const ta = document.getElementById('set_tpl');
+    if (ta) ta.value = state.template;
+  }).catch(()=>{});
 }
 function saveApiKey() {
   const v = document.getElementById('set_apikey').value.trim();
